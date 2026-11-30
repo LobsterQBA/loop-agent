@@ -41,3 +41,57 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+  smoke:
+    needs: deploy
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public walkthrough
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          from urllib.request import urlopen
+
+          base = os.environ["PAGE_URL"].rstrip("/")
+          if not base:
+              raise SystemExit("Pages deployment did not return a public URL")
+
+          markers = {
+              "": ('data-preview="recorded"', 'src="./app.js"', 'href="./style.css"'),
+              "app.js": ('./examples.json',),
+              "style.css": (":root {",),
+          }
+          # Allow time for the new deployment to reach the public endpoint.
+          for attempt in range(5):
+              failures = []
+              for path in (*markers, "examples.json"):
+                  url = f"{base}/{path}"
+                  try:
+                      with urlopen(url, timeout=10) as response:
+                          body = response.read().decode("utf-8")
+                      if path == "examples.json":
+                          recording = json.loads(body)
+                          if recording["commit"] != os.environ["GITHUB_SHA"]:
+                              raise ValueError(f"served commit is {recording['commit']}")
+                          if not recording["examples"]:
+                              raise ValueError("walkthrough has no recorded examples")
+                      else:
+                          for marker in markers[path]:
+                              if marker not in body:
+                                  raise ValueError(f"missing {marker!r}")
+                  except (OSError, ValueError, KeyError, TypeError) as error:
+                      failures.append(f"{url}: {error}")
+              if not failures:
+                  print(f"Public walkthrough verified at {base}/")
+                  break
+              print("\n".join(failures), flush=True)
+              if attempt == 4:
+                  raise SystemExit("Public walkthrough check failed")
+              time.sleep(10)
+          PY
