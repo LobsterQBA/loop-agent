@@ -1,6 +1,7 @@
 import pytest
 
 from agent_system.evaluation import evaluate_trace
+from agent_system.memory import MemoryStore
 
 
 def event(step, kind, elapsed_ms):
@@ -91,6 +92,31 @@ def test_evaluation_reports_each_trace_integrity_failure():
         "monotonic_timing",
         "tool_observations",
         "outcome_recorded",
+    }
+
+
+@pytest.mark.parametrize(
+    "status,terminal", [("completed", "done"), ("incomplete", "done"), ("failed", "error")]
+)
+@pytest.mark.parametrize("outcome", [" \t\n", b"stored as a SQLite BLOB"])
+def test_saved_outcome_must_contain_text(tmp_path, status, terminal, outcome):
+    memory = MemoryStore(tmp_path / "memory.sqlite3")
+    turn_id = memory.record_turn(
+        user_message="prompt",
+        reply=outcome if status != "failed" else "Unrelated reply",
+        error=outcome if status == "failed" else "Unrelated error",
+        mode="demo",
+        model="demo",
+        iterations=0,
+        trace=[event(1, "input", 0), event(2, terminal, 1)],
+        status=status,
+    )
+
+    evaluation = evaluate_trace(memory.turn(turn_id))
+
+    assert evaluation["trace_integrity"] == "failed"
+    assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == {
+        "outcome_recorded"
     }
 
 

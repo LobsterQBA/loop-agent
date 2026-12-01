@@ -62,6 +62,8 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
         isinstance(event, dict) and event.get("kind") in ("done", "error") for event in events
     )
 
+    outcome = turn.get("error" if status == "failed" else "reply")
+
     checks = [
         {
             "name": "turn_status",
@@ -115,8 +117,8 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
         },
         {
             "name": "outcome_recorded",
-            "passed": bool(turn.get("error")) if status == "failed" else bool(turn.get("reply")),
-            "detail": "The persisted turn includes the outcome expected for its status.",
+            "passed": isinstance(outcome, str) and bool(outcome.strip()),
+            "detail": "The expected reply or error is a string containing non-whitespace text.",
         },
     ]
     passed = sum(check["passed"] for check in checks)
