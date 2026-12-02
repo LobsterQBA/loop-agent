@@ -48,6 +48,16 @@ def _literal_like_pattern(value: str) -> str:
     return f"%{escaped}%"
 
 
+def _read_turn_row(row: sqlite3.Row) -> dict:
+    turn = dict(row)
+    # SQLite can return BLOBs from TEXT columns. Treat unreadable outcomes as missing.
+    if not isinstance(turn["reply"], str):
+        turn["reply"] = ""
+    if not isinstance(turn["error"], str):
+        turn["error"] = None
+    return turn
+
+
 class CorruptTraceError(ValueError):
     """A saved turn does not contain a readable list of trace events."""
 
@@ -151,7 +161,7 @@ class MemoryStore:
                 FROM turns ORDER BY id DESC LIMIT ?""",
                 (limit,),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [_read_turn_row(row) for row in rows]
 
     def turn(self, turn_id: int) -> dict | None:
         """Return one persisted turn with its full trace."""
@@ -163,7 +173,7 @@ class MemoryStore:
             ).fetchone()
         if row is None:
             return None
-        turn = dict(row)
+        turn = _read_turn_row(row)
         turn["turn_id"] = turn.pop("id")
         # Older traces can contain Python's NaN and Infinity tokens. Decode
         # them as missing values so browsers can still read the other events.

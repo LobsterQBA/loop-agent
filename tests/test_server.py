@@ -57,6 +57,47 @@ def test_saved_turn_api_recovers_nonfinite_numbers_in_legacy_trace(tmp_path):
         thread.join(timeout=3)
 
 
+@pytest.mark.parametrize("endpoint", ["/api/turns/{turn_id}", "/api/memory"])
+def test_saved_turn_api_handles_binary_outcomes(tmp_path, endpoint):
+    server = create_server(port=0, home=tmp_path / "agent-home")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        payload = {"message": "Calculate 8 * 9"}
+        _, normal = request_json(f"{base}/api/run", payload=payload)
+        _, damaged = request_json(f"{base}/api/run", payload=payload)
+        turn_id = damaged["turn_id"]
+        binary_reply, binary_error = b"legacy reply", b"\xff"
+        with sqlite3.connect(server.app.memory.path) as db:
+            db.execute(
+                "UPDATE turns SET reply = ?, error = ? WHERE id = ?",
+                (binary_reply, binary_error, turn_id),
+            )
+
+        status, saved = request_json(base + endpoint.format(turn_id=turn_id))
+        assert status == 200
+        if endpoint == "/api/memory":
+            saved, normal_summary = saved["turns"]
+            assert saved["id"] == turn_id
+            assert normal_summary["reply"] == normal["reply"]
+            assert normal_summary["error"] is None
+        else:
+            assert saved["trace"] == damaged["trace"]
+            assert saved["evaluation"]["trace_integrity"] == "failed"
+        assert saved["reply"] == ""
+        assert saved["error"] is None
+        with sqlite3.connect(server.app.memory.path) as db:
+            assert db.execute("SELECT reply, error FROM turns WHERE id = ?", (turn_id,)).fetchone() == (
+                binary_reply,
+                binary_error,
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 @pytest.mark.parametrize("trace_json", ['[{"kind":', "{}", "[null]"])
 def test_saved_turn_api_reports_corrupt_trace(tmp_path, trace_json):
     server = create_server(port=0, home=tmp_path / "agent-home")
