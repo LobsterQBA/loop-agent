@@ -162,6 +162,60 @@ If the key already existed, this failed calculation leaves its previous value un
 The demo planner checks for a successful calculation before saving. Tests cover this behavior;
 the optional live model makes its own tool decisions and may handle the error differently.
 
+## Inspect a saved trace
+
+Start the local server with `python3 -m agent_system` from the repository root. In a second
+terminal, run the division-by-zero example and use its returned ID to read the saved turn:
+
+```bash
+turn_id=$(curl -fsS http://127.0.0.1:8787/api/run \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"demo","message":"Calculate 1 / 0 and remember the result as invalid score."}' \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["turn_id"])')
+
+curl -fsS "http://127.0.0.1:8787/api/turns/$turn_id" | python3 -c '
+import json
+import sys
+
+turn = json.load(sys.stdin)
+evaluation = turn["evaluation"]
+summary = evaluation["summary"]
+print(evaluation["task_status"], evaluation["trace_integrity"])
+print("{checks_passed}/{checks_total} checks passed".format(**summary))
+for check in evaluation["checks"]:
+    if not check["passed"]:
+        print(check["name"], check["detail"])
+'
+```
+
+```text
+completed passed
+8/8 checks passed
+```
+
+Keep the second terminal open and rerun just the GET pipeline after restarting the server
+with the same working directory and `AGENT_HOME`. It reads the same persisted turn from SQLite
+and computes its evaluation again. You can also reopen the turn from the browser's recent runs.
+
+`task_status` describes how the loop ended (`completed`, `incomplete`, or `failed`).
+Here it completed by recording the failed calculator observation and returning a reply.
+`trace_integrity` describes the consistency of that record. A failed turn can pass the checks
+with a final `error` event and a non-blank error message. A passing evaluation leaves answer
+quality and factual correctness for you to assess.
+
+For a saved turn with failed integrity, use the printed check names to find the relevant fields:
+
+| Check | Fields to inspect |
+| --- | --- |
+| `outcome_recorded` | Read `error` for a failed turn and `reply` for other turns. The expected field needs non-whitespace text. Historical non-text values appear through the API as an empty `reply` or a null `error`. |
+| `event_kinds` or `monotonic_timing` | Inspect each event's `kind` and `elapsed_ms`. Older non-finite timings can appear as null on readback. |
+| `tool_observations` | Compare `tool_call_id` and `tool_name` across each call and its following observation. |
+| `terminal_event` | Check that exactly one terminal event appears at the end. Expect `error` for a failed turn and `done` otherwise. |
+
+If the saved trace cannot be decoded as a list of event objects, the GET endpoint returns
+HTTP 500 with `Saved turn trace is corrupt.` in the response's `error` field. To see that JSON
+body, run the GET request with `curl -sS` and omit the Python pipeline.
+
 ## Run the checks without a browser
 
 From the cloned repository, with Python 3.11+:
