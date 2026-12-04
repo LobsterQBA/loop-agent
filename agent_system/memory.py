@@ -179,7 +179,7 @@ class MemoryStore:
         # them as missing values so browsers can still read the other events.
         try:
             trace = json.loads(turn.pop("trace_json"), parse_constant=lambda _: None)
-        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError, TypeError) as exc:
             raise CorruptTraceError("Saved turn trace is corrupt.") from exc
         if not isinstance(trace, list) or any(not isinstance(event, dict) for event in trace):
             raise CorruptTraceError("Saved turn trace is corrupt.")

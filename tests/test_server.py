@@ -98,7 +98,7 @@ def test_saved_turn_api_handles_binary_outcomes(tmp_path, endpoint):
         thread.join(timeout=3)
 
 
-@pytest.mark.parametrize("trace_json", ['[{"kind":', "{}", "[null]"])
+@pytest.mark.parametrize("trace_json", ['[{"kind":', "{}", "[null]", 42])
 def test_saved_turn_api_reports_corrupt_trace(tmp_path, trace_json):
     server = create_server(port=0, home=tmp_path / "agent-home")
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -108,6 +108,10 @@ def test_saved_turn_api_reports_corrupt_trace(tmp_path, trace_json):
         _, turn = request_json(f"{base}/api/run", payload={"message": "Calculate 8 * 9"})
         turn_id = turn["turn_id"]
         with sqlite3.connect(server.app.memory.path) as db:
+            if isinstance(trace_json, int):
+                # TEXT affinity would convert this fixture to a string.
+                db.execute("ALTER TABLE turns RENAME COLUMN trace_json TO old_trace_json")
+                db.execute("ALTER TABLE turns ADD COLUMN trace_json INTEGER")
             db.execute("UPDATE turns SET trace_json = ? WHERE id = ?", (trace_json, turn_id))
 
         with pytest.raises(urllib.error.HTTPError) as error:
