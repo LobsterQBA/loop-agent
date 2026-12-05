@@ -53,6 +53,8 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
             if pending_tool is None or observation_tool != pending_tool:
                 tool_sequence_valid = False
             pending_tool = None
+        elif kind == "reason" and pending_tool is not None:
+            tool_sequence_valid = False
 
     steps = [event.get("step") for event in events if isinstance(event, dict)]
     elapsed = [event.get("elapsed_ms") for event in events if isinstance(event, dict)]
@@ -92,7 +94,8 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
             "passed": tool_calls == observations and tool_sequence_valid and pending_tool is None,
             "detail": (
                 f"Recorded {tool_calls} tool call(s) and {observations} observation(s) "
-                "with matching non-empty identities."
+                "with matching non-empty identities. Each observation must precede "
+                "the next model call."
             ),
         },
         {

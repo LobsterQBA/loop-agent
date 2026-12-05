@@ -345,3 +345,28 @@ def test_custom_event_kind_passes_trace_integrity():
     )
 
     assert evaluation["trace_integrity"] == "passed"
+
+
+@pytest.mark.parametrize(
+    "intervening_kind,expected", [("reason", False), ("deduplicate", True), ("guardrail", True)]
+)
+def test_tool_observation_must_precede_next_model_call(intervening_kind, expected):
+    evaluation = evaluate_trace(
+        {
+            "reply": "Finished",
+            "iterations": 1 + (intervening_kind == "reason"),
+            "tool_calls": 1,
+            "trace": [
+                event(1, "input", 0),
+                event(2, "reason", 1),
+                tool_event(3, "tool", 2),
+                event(4, intervening_kind, 3),
+                tool_event(5, "observe", 4),
+                event(6, "done", 5),
+            ],
+        }
+    )
+
+    assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == (
+        set() if expected else {"tool_observations"}
+    )
