@@ -190,7 +190,7 @@ for check in evaluation["checks"]:
 
 ```text
 completed passed
-8/8 checks passed
+9/9 checks passed
 ```
 
 Keep the second terminal open and rerun just the GET pipeline after restarting the server
@@ -210,6 +210,7 @@ For a saved turn with failed integrity, use the printed check names to find the 
 | `outcome_recorded` | Read `error` for a failed turn and `reply` for other turns. The expected field needs non-whitespace text. Historical non-text values appear through the API as an empty `reply` or a null `error`. |
 | `event_kinds` or `monotonic_timing` | Inspect each event's `kind` and `elapsed_ms`. Older non-finite timings can appear as null on readback. |
 | `tool_observations` | Compare `tool_call_id` and `tool_name` across each call and its observation. The observation must arrive before the next model call. |
+| `initial_input` | Check that the first event is `input` and that it appears only once. |
 | `terminal_event` | Check that exactly one terminal event appears at the end. Expect `error` for a failed turn and `done` otherwise. |
 
 If the saved trace cannot be decoded as a list of event objects, the GET endpoint returns

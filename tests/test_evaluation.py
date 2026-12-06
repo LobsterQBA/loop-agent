@@ -45,6 +45,24 @@ def test_terminal_check_rejects_execution_after_an_earlier_terminal(
     }
 
 
+@pytest.mark.parametrize(
+    "kinds", [("done",), ("reason", "input", "done"), ("input", "input", "done")]
+)
+def test_saved_trace_requires_one_initial_input(kinds):
+    evaluation = evaluate_trace(
+        {
+            "reply": "Recorded outcome",
+            "iterations": kinds.count("reason"),
+            "tool_calls": 0,
+            "trace": [event(i, kind, i) for i, kind in enumerate(kinds, 1)],
+        }
+    )
+
+    assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == {
+        "initial_input"
+    }
+
+
 def test_completed_trace_passes_all_integrity_checks():
     evaluation = evaluate_trace(
         {
@@ -65,8 +83,8 @@ def test_completed_trace_passes_all_integrity_checks():
 
     assert evaluation["trace_integrity"] == "passed"
     assert evaluation["summary"] == {
-        "checks_passed": 8,
-        "checks_total": 8,
+        "checks_passed": 9,
+        "checks_total": 9,
         "iterations": 1,
         "tool_calls": 1,
         "observations": 1,
@@ -88,6 +106,7 @@ def test_evaluation_reports_each_trace_integrity_failure():
     assert evaluation["trace_integrity"] == "failed"
     assert evaluation["summary"]["checks_passed"] == 4
     assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == {
+        "initial_input",
         "sequential_steps",
         "monotonic_timing",
         "tool_observations",
@@ -324,7 +343,11 @@ def test_invalid_kind_fails_trace_integrity(fields):
             "reply": "Finished",
             "iterations": 0,
             "tool_calls": 0,
-            "trace": [{"step": 1, "elapsed_ms": 0, **fields}, event(2, "done", 1)],
+            "trace": [
+                event(1, "input", 0),
+                {"step": 2, "elapsed_ms": 1, **fields},
+                event(3, "done", 2),
+            ],
         }
     )
 
@@ -340,7 +363,7 @@ def test_custom_event_kind_passes_trace_integrity():
             "reply": "Finished",
             "iterations": 0,
             "tool_calls": 0,
-            "trace": [event(1, "checkpoint", 0), event(2, "done", 1)],
+            "trace": [event(1, "input", 0), event(2, "checkpoint", 1), event(3, "done", 2)],
         }
     )
 

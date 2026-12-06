@@ -39,11 +39,14 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
     pending_tool: tuple[str, str] | None = None
     event_kinds_valid = True
     tool_sequence_valid = True
-    for event in events:
+    input_steps = []
+    for step, event in enumerate(events, 1):
         kind = event.get("kind") if isinstance(event, dict) else None
         if not isinstance(kind, str) or not kind.strip():
             event_kinds_valid = False
-        if kind == "tool":
+        if kind == "input":
+            input_steps.append(step)
+        elif kind == "tool":
             identity = _tool_identity(event)
             if pending_tool is not None or identity is None:
                 tool_sequence_valid = False
@@ -76,6 +79,11 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
             "name": "event_kinds",
             "passed": event_kinds_valid,
             "detail": "Every trace event has a non-empty string kind.",
+        },
+        {
+            "name": "initial_input",
+            "passed": input_steps == [1],
+            "detail": "The trace starts with its only input event.",
         },
         {
             "name": "sequential_steps",
