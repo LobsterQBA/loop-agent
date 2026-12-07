@@ -86,7 +86,9 @@ def hold_saved_turn_request(page, base, earlier_id):
                     const json = response.json.bind(response);
                     response.json = async () => {
                         const body = await json();
-                        setTimeout(() => { window.earlierHistoryResponseHandled = true; });
+                        setTimeout(() => {
+                            document.documentElement.dataset.earlierHistoryHandled = "true";
+                        });
                         return body;
                     };
                 }
@@ -101,8 +103,8 @@ def hold_saved_turn_request(page, base, earlier_id):
     def release():
         assert len(held_routes) == 1
         held_routes[0].continue_()
-        page.wait_for_function(
-            "window.earlierHistoryResponseHandled === true", polling=50, timeout=5000
+        expect(page.locator("html")).to_have_attribute(
+            "data-earlier-history-handled", "true", timeout=5000
         )
 
     return release
@@ -141,7 +143,8 @@ def test_late_saved_turn_response_preserves_new_run(page, saved_turns, late_fail
     run_button = page.get_by_role("button", name="Run task")
     page.locator("#task-input").fill("Calculate 13 * 17")
     with page.expect_response(f"{base}/api/run") as pending:
-        run_button.click(timeout=5000)
+        expect(run_button).to_be_enabled()
+        run_button.press("Enter", timeout=5000)
     response = pending.value
     assert response.ok, response.text()
     new_turn = response.json()
