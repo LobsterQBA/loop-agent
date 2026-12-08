@@ -71,17 +71,15 @@ def build_site(destination: Path) -> None:
     except (OSError, subprocess.CalledProcessError):
         commit = "local build"
     examples = []
-    turns = []
     with TemporaryDirectory(prefix="loop-agent-site-") as folder:
         database = Path(folder) / "state.db"
         for message in MESSAGES:
             result = run_turn(database, message)
             result["turn"]["evaluation"] = evaluate_trace(result["turn"])
-            turns.append({"id": result["turn"]["turn_id"]})
             examples.append({
                 "message": message,
                 "turn": result["turn"],
-                "memory": {"memories": result["memories"], "turns": list(turns)},
+                "memory": {"memories": result["memories"], "turns": result["turns"]},
             })
     (destination / "examples.json").write_text(
         json.dumps({"commit": commit, "examples": examples}, ensure_ascii=False, indent=2)

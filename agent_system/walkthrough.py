@@ -20,7 +20,7 @@ from agent_system.tools import build_tools
 memory = MemoryStore(sys.argv[1])
 agent = AgentSystem(model=DemoModel(), tools=build_tools(memory), memory=memory)
 turn = agent.run(sys.argv[2])
-print(json.dumps({"turn": turn.to_dict(), "memories": memory.recall()}))
+print(json.dumps({"turn": turn.to_dict(), "memories": memory.recall(), "turns": memory.recent_turns(limit=8)}))
 """
 
 

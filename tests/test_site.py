@@ -25,4 +25,14 @@ def test_recorded_site_uses_real_fresh_process_results_and_relative_assets(tmp_p
     assert "launch score = 391" in recall["turn"]["reply"]
     assert "did not save" in failure["turn"]["reply"]
     assert failure["memory"]["memories"] == first["memory"]["memories"]
-    assert [len(item["memory"]["turns"]) for item in examples] == [1, 2, 3]
+    for count, example in enumerate(examples, start=1):
+        history = example["memory"]["turns"]
+        recorded = examples[:count][::-1]
+        assert len(history) == len(recorded)
+        for row, source in zip(history, recorded, strict=True):
+            turn = source["turn"]
+            assert row["id"] == turn["turn_id"]
+            assert row["user_message"] == source["message"]
+            assert row["created_at"]
+            for field in ("status", "mode", "model", "iterations"):
+                assert row[field] == turn[field]
