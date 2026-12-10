@@ -9,29 +9,60 @@ from agent_system.server import create_server
 
 
 @pytest.fixture
-def saved_turns(tmp_path, page):
+def demo_server(tmp_path):
     server = create_server(port=0, home=tmp_path / "agent-home")
     with server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            base = f"http://127.0.0.1:{server.server_port}"
-            turns = []
-            for message in ("Calculate 8 * 9", "Calculate 6 * 7"):
-                response = page.request.post(f"{base}/api/run", data={"message": message})
-                assert response.ok, response.text()
-                turns.append(response.json()["turn_id"])
-
-            good_id, corrupt_id = turns
-            with sqlite3.connect(server.app.memory.path) as db:
-                db.execute("UPDATE turns SET trace_json = ? WHERE id = ?", ('[{"kind":', corrupt_id))
-
-            good_response = page.request.get(f"{base}/api/turns/{good_id}")
-            assert good_response.ok, good_response.text()
-            yield base, good_response.json(), corrupt_id
+            yield server
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.fixture
+def saved_turns(demo_server, page):
+    server = demo_server
+    base = f"http://127.0.0.1:{server.server_port}"
+    turns = []
+    for message in ("Calculate 8 * 9", "Calculate 6 * 7"):
+        response = page.request.post(f"{base}/api/run", data={"message": message})
+        assert response.ok, response.text()
+        turns.append(response.json()["turn_id"])
+
+    good_id, corrupt_id = turns
+    with sqlite3.connect(server.app.memory.path) as db:
+        db.execute("UPDATE turns SET trace_json = ? WHERE id = ?", ('[{"kind":', corrupt_id))
+
+    good_response = page.request.get(f"{base}/api/turns/{good_id}")
+    assert good_response.ok, good_response.text()
+    return base, good_response.json(), corrupt_id
+
+
+def test_new_turn_can_be_reopened_after_reload(page, demo_server):
+    base = f"http://127.0.0.1:{demo_server.server_port}"
+    page.goto(base)
+    task = "Calculate 13 * 17"
+    page.locator("#task-input").fill(task)
+    with page.expect_response(f"{base}/api/run") as pending:
+        page.get_by_role("button", name="Run task").press("Enter")
+    response = pending.value
+    assert response.ok, response.text()
+    turn = response.json()
+    turn_id = turn["turn_id"]
+
+    page.reload()
+    page.locator(f'[data-turn-id="{turn_id}"]').press("Enter", timeout=5000)
+    expect(page.locator("#turn-summary")).to_contain_text(f"turn {turn_id} ·")
+    expect(page.locator("#reply-text")).to_have_text(turn["reply"])
+    with page.expect_download() as pending_download:
+        page.get_by_role("button", name="Download turn JSON").press("Enter")
+    saved = json.loads(pending_download.value.path().read_text(encoding="utf-8"))
+    assert saved["turn_id"] == turn_id
+    assert saved["user_message"] == task
+    assert saved["reply"] == turn["reply"]
+    assert saved["trace"] == turn["trace"]
 
 
 def test_corrupt_saved_turn_clears_trace_and_download_recovers(page, saved_turns):
@@ -141,7 +172,8 @@ def test_late_saved_turn_response_preserves_new_run(page, saved_turns, late_fail
     release = hold_saved_turn_request(page, base, earlier_id)
 
     run_button = page.get_by_role("button", name="Run task")
-    page.locator("#task-input").fill("Calculate 13 * 17")
+    task = "Calculate 13 * 17"
+    page.locator("#task-input").fill(task)
     with page.expect_response(f"{base}/api/run") as pending:
         expect(run_button).to_be_enabled()
         run_button.press("Enter", timeout=5000)
