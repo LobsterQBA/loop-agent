@@ -207,7 +207,7 @@ For a saved turn with failed integrity, use the printed check names to find the 
 
 | Check | Fields to inspect |
 | --- | --- |
-| `outcome_recorded` | Read `error` for a failed turn and `reply` for other turns. The expected field needs non-whitespace text. Historical non-text values appear through the API as an empty `reply` or a null `error`. |
+| `outcome_recorded` | Read `error` for a failed turn and `reply` for other turns. The expected field needs non-whitespace text and must agree with the outcome in the trace when recorded. Historical non-text values appear through the API as an empty `reply` or a null `error`. |
 | `event_kinds` or `monotonic_timing` | Inspect each event's `kind` and `elapsed_ms`. Older non-finite timings can appear as null on readback. |
 | `tool_observations` | Compare `tool_call_id` and `tool_name` across each call and its observation. The observation must arrive before the next model call. |
 | `initial_input` | Check that the first event is `input` and that it appears only once. |

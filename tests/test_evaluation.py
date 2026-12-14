@@ -1,7 +1,10 @@
+import sqlite3
+
 import pytest
 
 from agent_system.evaluation import evaluate_trace
 from agent_system.memory import MemoryStore
+from agent_system.server import Application
 
 
 def event(step, kind, elapsed_ms):
@@ -75,7 +78,7 @@ def test_completed_trace_passes_all_integrity_checks():
                 event(2, "reason", 1),
                 tool_event(3, "tool", 2),
                 tool_event(4, "observe", 3),
-                event(5, "reply", 4),
+                {**event(5, "reply", 4), "detail": "The answer is 42."},
                 event(6, "done", 5),
             ],
         }
@@ -275,7 +278,7 @@ def test_declared_count_check_rejects_metadata_that_disagrees_with_trace():
                 event(2, "reason", 1),
                 tool_event(3, "tool", 2),
                 tool_event(4, "observe", 3),
-                event(5, "reply", 4),
+                {**event(5, "reply", 4), "detail": "done"},
                 event(6, "done", 5),
             ],
         }
@@ -393,3 +396,36 @@ def test_tool_observation_must_precede_next_model_call(intervening_kind, expecte
     assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == (
         set() if expected else {"tool_observations"}
     )
+
+
+@pytest.mark.parametrize("status", ["completed", "failed"])
+def test_saved_outcome_must_match_trace(tmp_path, status):
+    app = Application(tmp_path)
+    if status == "completed":
+        turn_id = app.run("Calculate 6 * 7", "demo")["turn_id"]
+        column = "reply"
+    else:
+        turn_id = app.memory.record_turn(
+            user_message="prompt",
+            reply="",
+            error="Provider disconnected",
+            mode="demo",
+            model="demo",
+            iterations=0,
+            trace=[
+                event(1, "input", 0),
+                {**event(2, "error", 1), "detail": {"error": "Provider disconnected"}},
+            ],
+            status="failed",
+        )
+        column = "error"
+
+    assert evaluate_trace(app.memory.turn(turn_id))["trace_integrity"] == "passed"
+    with sqlite3.connect(app.memory.path) as connection:
+        connection.execute(f"UPDATE turns SET {column} = ? WHERE id = ?", ("Different", turn_id))
+
+    evaluation = evaluate_trace(app.memory.turn(turn_id))
+    assert evaluation["trace_integrity"] == "failed"
+    assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == {
+        "outcome_recorded"
+    }

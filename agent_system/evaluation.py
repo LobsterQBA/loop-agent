@@ -40,12 +40,15 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
     event_kinds_valid = True
     tool_sequence_valid = True
     input_steps = []
+    recorded_replies = []
     for step, event in enumerate(events, 1):
         kind = event.get("kind") if isinstance(event, dict) else None
         if not isinstance(kind, str) or not kind.strip():
             event_kinds_valid = False
         if kind == "input":
             input_steps.append(step)
+        elif kind == "reply":
+            recorded_replies.append(event.get("detail"))
         elif kind == "tool":
             identity = _tool_identity(event)
             if pending_tool is not None or identity is None:
@@ -68,6 +71,15 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
     )
 
     outcome = turn.get("error" if status == "failed" else "reply")
+
+    # Historical traces can omit the outcome detail. Compare it when recorded.
+    if status == "failed":
+        error_detail = events[-1].get("detail") if actual_terminal == "error" else None
+        outcome_matches_trace = (
+            not isinstance(error_detail, dict) or error_detail.get("error", outcome) == outcome
+        )
+    else:
+        outcome_matches_trace = not recorded_replies or recorded_replies == [outcome]
 
     checks = [
         {
@@ -128,8 +140,8 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
         },
         {
             "name": "outcome_recorded",
-            "passed": isinstance(outcome, str) and bool(outcome.strip()),
-            "detail": "The expected reply or error is a string containing non-whitespace text.",
+            "passed": isinstance(outcome, str) and bool(outcome.strip()) and outcome_matches_trace,
+            "detail": "The reply or error contains text and agrees with any recorded outcome.",
         },
     ]
     passed = sum(check["passed"] for check in checks)
