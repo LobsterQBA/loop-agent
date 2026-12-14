@@ -127,8 +127,11 @@ function renderMemory(payload) {
     button.type = "button";
     button.className = "turn-card";
     button.dataset.turnId = turn.id;
-    button.disabled = state.recorded;
-    if (state.recorded) button.title = "Run locally to reopen saved traces.";
+    if (state.recorded) {
+      const example = state.examples.find((item) => item.turn.turn_id === turn.id);
+      button.disabled = !example;
+      if (example) button.addEventListener("click", () => selectExample(example.message));
+    }
     const label = document.createElement("span");
     label.textContent = `${turn.status.toUpperCase()} / ${turn.id}`;
     const message = document.createElement("strong");
@@ -198,15 +201,17 @@ document.querySelectorAll(".mode-button").forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
 
-document.querySelectorAll("[data-example]").forEach((button) => {
-  button.addEventListener("click", () => {
-    input.value = button.dataset.example;
-    if (!state.recorded) input.focus();
-    document.querySelectorAll("[data-example]").forEach((item) => {
-      item.setAttribute("aria-pressed", String(item === button));
-    });
-    if (state.recorded && !runButton.disabled) form.requestSubmit();
+function selectExample(message) {
+  input.value = message;
+  if (!state.recorded) input.focus();
+  document.querySelectorAll("[data-example]").forEach((item) => {
+    item.setAttribute("aria-pressed", String(item.dataset.example === message));
   });
+  if (state.recorded && !runButton.disabled) form.requestSubmit();
+}
+
+document.querySelectorAll("[data-example]").forEach((button) => {
+  button.addEventListener("click", () => selectExample(button.dataset.example));
 });
 
 form.addEventListener("submit", async (event) => {
