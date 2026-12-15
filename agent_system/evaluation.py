@@ -70,6 +70,21 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
         isinstance(event, dict) and event.get("kind") in ("done", "error") for event in events
     )
 
+    done_detail = events[-1].get("detail") if actual_terminal == "done" else None
+    # Older traces may omit either terminal count.
+    done_counts = {
+        key: done_detail[key]
+        for key in ("iterations", "tool_calls")
+        if isinstance(done_detail, dict) and key in done_detail
+    }
+    counts_match = all(
+        type(turn.get(key)) is int
+        and turn[key] == count
+        and type(done_counts.get(key, count)) is int
+        and done_counts.get(key, count) == count
+        for key, count in (("iterations", iterations), ("tool_calls", tool_calls))
+    )
+
     outcome = turn.get("error" if status == "failed" else "reply")
 
     # Historical traces can omit the outcome detail. Compare it when recorded.
@@ -120,14 +135,11 @@ def evaluate_trace(turn: Mapping[str, Any]) -> dict:
         },
         {
             "name": "declared_counts",
-            "passed": type(turn.get("iterations")) is int
-            and turn.get("iterations") == iterations
-            and type(turn.get("tool_calls")) is int
-            and turn.get("tool_calls") == tool_calls,
+            "passed": counts_match,
             "detail": (
                 f"Declared {turn.get('iterations')!r} iteration(s) and "
                 f"{turn.get('tool_calls')!r} tool call(s); trace recorded "
-                f"{iterations} and {tool_calls}."
+                f"{iterations} and {tool_calls}. Terminal counts: {done_counts!r}."
             ),
         },
         {
