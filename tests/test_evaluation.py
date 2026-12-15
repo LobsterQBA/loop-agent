@@ -429,3 +429,31 @@ def test_saved_outcome_must_match_trace(tmp_path, status):
     assert {check["name"] for check in evaluation["checks"] if not check["passed"]} == {
         "outcome_recorded"
     }
+
+
+@pytest.mark.parametrize(
+    "change, expected",
+    [
+        ({}, True),
+        (None, True),
+        ({"iterations": 3}, False),
+        ({"tool_calls": 2}, False),
+        ({"tool_calls": True}, False),
+        ({"iterations": 2.0}, False),
+    ],
+)
+def test_demo_terminal_counts_match_trace(tmp_path, change, expected):
+    app = Application(tmp_path)
+    turn = app.memory.turn(app.run("Calculate 6 * 7", "demo")["turn_id"])
+    terminal = turn["trace"][-1]
+    assert terminal["kind"] == "done"
+    assert terminal["detail"] == {"iterations": 2, "tool_calls": 1}
+    if change is None:
+        terminal.pop("detail")
+    else:
+        terminal["detail"].update(change)
+
+    evaluation = evaluate_trace(turn)
+    failed = {check["name"] for check in evaluation["checks"] if not check["passed"]}
+    assert failed == (set() if expected else {"declared_counts"})
+    assert evaluation["trace_integrity"] == ("passed" if expected else "failed")
