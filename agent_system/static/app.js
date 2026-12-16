@@ -3,6 +3,7 @@ const state = {
   liveConfigured: false,
   turn: null,
   historyRequest: 0,
+  memoryRequest: 0,
   recorded: document.body.dataset.preview === "recorded",
   examples: [],
 };
@@ -179,9 +180,16 @@ document.querySelector("#turn-history").addEventListener("click", async (event) 
 });
 
 async function refreshMemory() {
-  const response = await fetch("/api/memory");
-  if (!response.ok) throw new Error("Memory display could not refresh.");
-  renderMemory(await response.json());
+  // The initial snapshot can arrive after a post-run refresh.
+  const request = ++state.memoryRequest;
+  try {
+    const response = await fetch("/api/memory");
+    if (!response.ok) throw new Error("Memory display could not refresh.");
+    const snapshot = await response.json();
+    if (request === state.memoryRequest) renderMemory(snapshot);
+  } catch (error) {
+    if (request === state.memoryRequest) throw error;
+  }
 }
 
 function setMode(mode) {
