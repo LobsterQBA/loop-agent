@@ -198,3 +198,32 @@ def test_late_saved_turn_response_preserves_new_run(page, saved_turns, late_fail
     download = pending_download.value
     assert download.suggested_filename == f"loop-agent-turn-{new_id}.json"
     assert json.loads(download.path().read_text(encoding="utf-8")) == new_turn
+
+
+@pytest.mark.parametrize("late_failure", [False, True], ids=["late-success", "late-error"])
+def test_delayed_initial_memory_preserves_new_turn(page, demo_server, late_failure):
+    # Hold only the initial snapshot. Let the real post-run refresh finish first.
+    page.add_init_script("""
+        const originalFetch = window.fetch;
+        window.fetch = async (...args) => {
+            if (args[0] !== "/api/memory") return originalFetch(...args);
+            window.fetch = originalFetch;
+            const response = await originalFetch(...args);
+            const snapshot = await response.text();
+            return new Promise(resolve => {
+                window.releaseMemory = fail => {
+                    resolve(new Response(snapshot, {status: fail ? 503 : 200}));
+                };
+            });
+        };
+    """)
+    page.goto(f"http://127.0.0.1:{demo_server.server_port}")
+    page.wait_for_function("typeof window.releaseMemory === 'function'")
+    page.locator("#task-input").fill("Calculate 17 * 23 and remember the result as launch score.")
+    page.locator("#run-button").click()
+    expect(page.locator(".memory-card h3")).to_have_text("launch score")
+    page.evaluate("fail => window.releaseMemory(fail)", late_failure)
+    expect(page.locator("#system-status")).to_contain_text("ready", timeout=1000)
+    expect(page.locator("#reply-text")).to_contain_text("391", timeout=1000)
+    expect(page.locator("#turn-history button")).to_have_count(1, timeout=1000)
+    expect(page.locator(".memory-card p")).to_have_text("391", timeout=1000)
