@@ -40,6 +40,33 @@ def saved_turns(demo_server, page):
     return base, good_response.json(), corrupt_id
 
 
+@pytest.mark.parametrize("content_type", ["text/plain", "application/json"])
+def test_late_status_failure_preserves_demo_download(page, demo_server, content_type):
+    base = f"http://127.0.0.1:{demo_server.server_port}"
+    pending = []
+    page.route("**/api/status", lambda route: pending.append(route))
+    page.goto(base)
+    page.locator("#task-input").fill("Calculate 13 * 17")
+    with page.expect_response(f"{base}/api/run") as run:
+        page.locator("#run-button").click()
+    turn = run.value.json()
+    reply = page.locator("#reply-text")
+    expect(reply).to_have_text(turn["reply"])
+
+    pending[0].fulfill(
+        status=503,
+        content_type=content_type,
+        body="unavailable" if content_type == "text/plain" else "{}",
+    )
+    expect(page.locator("#system-status")).to_have_text("offline", timeout=2000)
+    with page.expect_download() as download:
+        page.locator("#download-trace").click()
+    saved = json.loads(download.value.path().read_text(encoding="utf-8"))
+    assert saved["turn_id"] == turn["turn_id"]
+    assert saved["trace"] == turn["trace"]
+    assert saved["reply"] == reply.inner_text() == turn["reply"]
+
+
 def test_new_turn_can_be_reopened_after_reload(page, demo_server):
     base = f"http://127.0.0.1:{demo_server.server_port}"
     page.goto(base)

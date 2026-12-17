@@ -337,6 +337,7 @@ async function boot() {
   }
   try {
     const response = await fetch("/api/status");
+    if (!response.ok) throw new Error("Status unavailable");
     const status = await response.json();
     state.liveConfigured = Boolean(status.live_configured);
     const liveButton = document.querySelector('[data-mode="live"]');
@@ -350,7 +351,10 @@ async function boot() {
     await refreshMemory();
   } catch (error) {
     document.querySelector("#system-status").textContent = "offline";
-    replyText.textContent = "Start the local Python server to use the cockpit.";
+    // A run or history selection now owns the reply panel.
+    if (state.historyRequest === 0) {
+      replyText.textContent = "Start the local Python server to use the cockpit.";
+    }
   }
 }
 
