@@ -348,12 +348,21 @@ async function boot() {
     const systemStatus = document.querySelector("#system-status");
     systemStatus.classList.add("ready");
     systemStatus.innerHTML = "<i></i> local · ready";
-    await refreshMemory();
   } catch (error) {
     document.querySelector("#system-status").textContent = "offline";
     // A run or history selection now owns the reply panel.
     if (state.historyRequest === 0) {
       replyText.textContent = "Start the local Python server to use the cockpit.";
+    }
+    return;
+  }
+
+  try {
+    await refreshMemory();
+  } catch (error) {
+    if (state.historyRequest === 0) {
+      document.querySelector("#memory-grid").textContent =
+        "Memory display could not refresh. Run a task to try again.";
     }
   }
 }

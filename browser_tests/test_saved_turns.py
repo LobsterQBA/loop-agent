@@ -40,6 +40,22 @@ def saved_turns(demo_server, page):
     return base, good_response.json(), corrupt_id
 
 
+def test_startup_memory_failure_recovers_after_run(page, demo_server):
+    page.route("**/api/memory", lambda route: route.fulfill(status=503), times=1)
+    page.goto(f"http://127.0.0.1:{demo_server.server_port}")
+    status = page.locator("#system-status")
+    grid = page.locator("#memory-grid")
+    expect(grid).to_contain_text("Memory display could not refresh", timeout=2000)
+    expect(status).to_have_text("local · ready")
+    expect(page.locator("#reply-text")).not_to_contain_text("Start the local Python server")
+
+    page.locator("#task-input").fill("Calculate 13 * 17")
+    page.locator("#run-button").click()
+    expect(page.locator("#metric-turns")).to_have_text("1")
+    expect(grid).to_contain_text("EMPTY BY DEFAULT")
+    expect(status).to_have_text("local · ready")
+
+
 @pytest.mark.parametrize("content_type", ["text/plain", "application/json"])
 def test_late_status_failure_preserves_demo_download(page, demo_server, content_type):
     base = f"http://127.0.0.1:{demo_server.server_port}"
