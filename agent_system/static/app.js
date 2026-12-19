@@ -244,6 +244,7 @@ form.addEventListener("submit", async (event) => {
         body: JSON.stringify({ message, mode: state.mode }),
       });
       payload = await response.json();
+      if (response.ok) void refreshStatus();
       if (!response.ok && payload.status === "failed" && Array.isArray(payload.trace)) {
         state.turn = payload;
         replyText.textContent = payload.error;
@@ -304,6 +305,37 @@ document.querySelector("#download-trace").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+let statusRequest = 0;
+
+async function refreshStatus() {
+  const request = ++statusRequest;
+  try {
+    const response = await fetch("/api/status");
+    if (!response.ok) throw new Error("Status unavailable");
+    const status = await response.json();
+    if (request !== statusRequest) return;
+    state.liveConfigured = Boolean(status.live_configured);
+    const liveButton = document.querySelector('[data-mode="live"]');
+    liveButton.disabled = !state.liveConfigured;
+    liveButton.title = state.liveConfigured
+      ? "Use the configured live model"
+      : "Add AGENT_API_KEY and AGENT_MODEL to .env";
+    const systemStatus = document.querySelector("#system-status");
+    systemStatus.classList.add("ready");
+    systemStatus.innerHTML = "<i></i> local · ready";
+  } catch (error) {
+    if (request !== statusRequest) return;
+    const indicator = document.querySelector("#system-status");
+    indicator.classList.remove("ready");
+    indicator.textContent = "offline";
+    // A run or history selection now owns the reply panel.
+    if (state.historyRequest === 0) {
+      replyText.textContent = "Start the local Python server to use the cockpit.";
+    }
+    return;
+  }
+}
+
 async function boot() {
   setMode("demo");
   if (state.recorded) {
@@ -335,27 +367,7 @@ async function boot() {
     }
     return;
   }
-  try {
-    const response = await fetch("/api/status");
-    if (!response.ok) throw new Error("Status unavailable");
-    const status = await response.json();
-    state.liveConfigured = Boolean(status.live_configured);
-    const liveButton = document.querySelector('[data-mode="live"]');
-    liveButton.disabled = !state.liveConfigured;
-    liveButton.title = state.liveConfigured
-      ? "Use the configured live model"
-      : "Add AGENT_API_KEY and AGENT_MODEL to .env";
-    const systemStatus = document.querySelector("#system-status");
-    systemStatus.classList.add("ready");
-    systemStatus.innerHTML = "<i></i> local · ready";
-  } catch (error) {
-    document.querySelector("#system-status").textContent = "offline";
-    // A run or history selection now owns the reply panel.
-    if (state.historyRequest === 0) {
-      replyText.textContent = "Start the local Python server to use the cockpit.";
-    }
-    return;
-  }
+  await refreshStatus();
 
   try {
     await refreshMemory();

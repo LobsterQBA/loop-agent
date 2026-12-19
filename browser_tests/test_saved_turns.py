@@ -56,6 +56,16 @@ def test_startup_memory_failure_recovers_after_run(page, demo_server):
     expect(status).to_have_text("local · ready")
 
 
+def test_startup_status_failure_recovers_after_run(page, demo_server):
+    page.route("**/api/status", lambda route: route.fulfill(status=503), times=1)
+    page.goto(f"http://127.0.0.1:{demo_server.server_port}")
+    indicator = page.locator("#system-status")
+    expect(indicator).to_have_text("offline")
+    page.locator("#task-input").fill("Calculate 13 * 17")
+    page.locator("#run-button").click()
+    expect(indicator).to_have_text("local · ready")
+
+
 @pytest.mark.parametrize("content_type", ["text/plain", "application/json"])
 def test_late_status_failure_preserves_demo_download(page, demo_server, content_type):
     base = f"http://127.0.0.1:{demo_server.server_port}"
@@ -69,12 +79,17 @@ def test_late_status_failure_preserves_demo_download(page, demo_server, content_
     reply = page.locator("#reply-text")
     expect(reply).to_have_text(turn["reply"])
 
+    # The successful run starts a newer status check. Resolve it first.
+    expect(page.locator("#metric-turns")).to_have_text("1")
+    assert len(pending) == 2
+    pending[1].fulfill(json={"live_configured": False})
+    expect(page.locator("#system-status")).to_have_text("local · ready")
     pending[0].fulfill(
         status=503,
         content_type=content_type,
         body="unavailable" if content_type == "text/plain" else "{}",
     )
-    expect(page.locator("#system-status")).to_have_text("offline", timeout=2000)
+    expect(page.locator("#system-status")).to_have_text("local · ready", timeout=2000)
     with page.expect_download() as download:
         page.locator("#download-trace").click()
     saved = json.loads(download.value.path().read_text(encoding="utf-8"))
