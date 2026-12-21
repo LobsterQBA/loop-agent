@@ -179,7 +179,7 @@ document.querySelector("#turn-history").addEventListener("click", async (event) 
 });
 
 async function refreshMemory() {
-  const response = await fetch("/api/memory");
+  const response = await fetch("/api/memory", { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("Memory display could not refresh.");
   renderMemory(await response.json());
 }

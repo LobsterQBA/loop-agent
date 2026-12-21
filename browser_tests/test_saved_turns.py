@@ -40,6 +40,48 @@ def saved_turns(demo_server, page):
     return base, good_response.json(), corrupt_id
 
 
+@pytest.mark.parametrize("failed", [False, True])
+def test_stalled_memory_releases_run_button(page, demo_server, failed):
+    base = f"http://127.0.0.1:{demo_server.server_port}"
+    with page.expect_response(f"{base}/api/memory"):
+        page.goto(base)
+    page.route("**/api/memory", lambda route: None, times=1)
+    if failed:
+        page.route(
+            "**/api/run",
+            lambda route: route.fulfill(
+                status=500,
+                json={
+                    "status": "failed",
+                    "error": "Planner failed",
+                    "trace": [],
+                    "turn_id": 1,
+                    "mode": "demo",
+                    "model": "test",
+                    "iterations": 1,
+                    "tool_calls": 0,
+                },
+            ),
+            times=1,
+        )
+
+    button = page.locator("#run-button")
+    page.locator("#task-input").fill("Calculate 13 * 17")
+    with page.expect_response(f"{base}/api/run") as response:
+        button.click()
+    turn = response.value.json()
+    expect(button).to_be_enabled(timeout=7000)
+    expect(page.locator("#turn-summary")).to_contain_text("Memory display could not refresh")
+    expect(page.locator("#reply-text")).to_have_text(turn["error" if failed else "reply"])
+    expect(page.locator("#download-trace")).to_be_enabled()
+
+    page.locator("#task-input").fill("Calculate 6 * 7")
+    with page.expect_response(f"{base}/api/run") as retry:
+        button.click()
+    expect(page.locator("#reply-text")).to_have_text(retry.value.json()["reply"])
+    expect(button).to_be_enabled()
+
+
 def test_startup_memory_failure_recovers_after_run(page, demo_server):
     page.route("**/api/memory", lambda route: route.fulfill(status=503), times=1)
     page.goto(f"http://127.0.0.1:{demo_server.server_port}")
