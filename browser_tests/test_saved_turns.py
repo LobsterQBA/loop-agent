@@ -298,3 +298,17 @@ def test_late_saved_turn_response_preserves_new_run(page, saved_turns, late_fail
     download = pending_download.value
     assert download.suggested_filename == f"loop-agent-turn-{new_id}.json"
     assert json.loads(download.path().read_text(encoding="utf-8")) == new_turn
+
+
+def test_saved_history_available_while_status_pending(page, demo_server):
+    base = f"http://127.0.0.1:{demo_server.server_port}"
+    turn = page.request.post(f"{base}/api/run", data={"message": "Calculate 8 * 9"}).json()
+    pending = []
+    page.route("**/api/status", lambda route: pending.append(route))
+    page.goto(base)
+
+    page.locator(f'[data-turn-id="{turn["turn_id"]}"]').click(timeout=2500)
+    expect(page.locator("#reply-text")).to_have_text(turn["reply"])
+    pending.pop().continue_()
+    expect(page.locator("#system-status")).to_have_text("local · ready")
+    expect(page.locator("#reply-text")).to_have_text(turn["reply"])

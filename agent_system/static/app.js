@@ -178,10 +178,14 @@ document.querySelector("#turn-history").addEventListener("click", async (event) 
   }
 });
 
-async function refreshMemory() {
+async function fetchMemory() {
   const response = await fetch("/api/memory", { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("Memory display could not refresh.");
-  renderMemory(await response.json());
+  return response.json();
+}
+
+async function refreshMemory() {
+  renderMemory(await fetchMemory());
 }
 
 function setMode(mode) {
@@ -367,10 +371,12 @@ async function boot() {
     }
     return;
   }
-  await refreshStatus();
+  void refreshStatus();
 
   try {
-    await refreshMemory();
+    const memory = await fetchMemory();
+    // A task started during boot owns subsequent memory updates.
+    if (state.historyRequest === 0) renderMemory(memory);
   } catch (error) {
     if (state.historyRequest === 0) {
       document.querySelector("#memory-grid").textContent =
