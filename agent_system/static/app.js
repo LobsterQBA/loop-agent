@@ -160,8 +160,16 @@ document.querySelector("#turn-history").addEventListener("click", async (event) 
   if (!button || state.recorded || runButton.disabled) return;
   const turnId = button.dataset.turnId;
   const request = ++state.historyRequest;
+  state.turn = null;
+  document.querySelector("#download-trace").disabled = true;
+  document.querySelector("#turn-summary").textContent = `Loading saved turn ${turnId}…`;
+  replyText.textContent = "Loading saved reply…";
+  traceList.replaceChildren();
+  traceClock.textContent = "loading";
   try {
-    const response = await fetch(`/api/turns/${turnId}`);
+    const response = await fetch(`/api/turns/${turnId}`, {
+      signal: AbortSignal.timeout(5000),
+    });
     const turn = await response.json();
     if (request !== state.historyRequest) return;
     if (!response.ok) throw new Error(turn.error || "Saved turn could not be loaded.");
@@ -169,7 +177,9 @@ document.querySelector("#turn-history").addEventListener("click", async (event) 
   } catch (error) {
     if (request !== state.historyRequest) return;
     state.turn = null;
-    replyText.textContent = error.message;
+    replyText.textContent = error.name === "TimeoutError"
+      ? "Loading this saved turn timed out. Select it again to retry."
+      : error.message;
     traceList.replaceChildren();
     traceClock.textContent = "error";
     document.querySelector("#turn-summary").textContent =

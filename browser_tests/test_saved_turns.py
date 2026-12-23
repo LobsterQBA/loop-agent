@@ -312,3 +312,24 @@ def test_saved_history_available_while_status_pending(page, demo_server):
     pending.pop().continue_()
     expect(page.locator("#system-status")).to_have_text("local · ready")
     expect(page.locator("#reply-text")).to_have_text(turn["reply"])
+
+
+def test_stalled_saved_turn_blocks_old_download_and_allows_retry(page, saved_turns):
+    base, good, stalled_id = saved_turns
+    page.goto(base)
+    card = page.locator(f'[data-turn-id="{good["turn_id"]}"]')
+    download = page.locator("#download-trace")
+    card.click()
+    expect(download).to_be_enabled()
+
+    page.route(f"**/api/turns/{stalled_id}", lambda route: None, times=1)
+    page.locator(f'[data-turn-id="{stalled_id}"]').click()
+    expect(download).to_be_disabled(timeout=1500)
+    expect(page.locator("#turn-summary")).to_contain_text(f"Loading saved turn {stalled_id}")
+    expect(page.locator("#trace-list .trace-step")).to_have_count(0)
+    expect(page.locator("#reply-text")).to_contain_text("timed out", timeout=8000)
+    expect(download).to_be_disabled()
+
+    card.click()
+    expect(page.locator("#reply-text")).to_have_text(good["reply"])
+    expect(download).to_be_enabled()
