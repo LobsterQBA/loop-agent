@@ -319,6 +319,7 @@ async function refreshStatus() {
     const status = await response.json();
     if (request !== statusRequest) return;
     state.liveConfigured = Boolean(status.live_configured);
+    if (!state.liveConfigured && state.mode === "live") setMode("demo");
     const liveButton = document.querySelector('[data-mode="live"]');
     liveButton.disabled = !state.liveConfigured;
     liveButton.title = state.liveConfigured
