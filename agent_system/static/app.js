@@ -309,6 +309,14 @@ document.querySelector("#download-trace").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+function setLiveAvailability(configured, disabledReason) {
+  state.liveConfigured = configured;
+  if (!configured && state.mode === "live") setMode("demo");
+  const liveButton = document.querySelector('[data-mode="live"]');
+  liveButton.disabled = !configured;
+  liveButton.title = configured ? "Use the configured live model" : disabledReason;
+}
+
 let statusRequest = 0;
 
 async function refreshStatus() {
@@ -318,18 +326,16 @@ async function refreshStatus() {
     if (!response.ok) throw new Error("Status unavailable");
     const status = await response.json();
     if (request !== statusRequest) return;
-    state.liveConfigured = Boolean(status.live_configured);
-    if (!state.liveConfigured && state.mode === "live") setMode("demo");
-    const liveButton = document.querySelector('[data-mode="live"]');
-    liveButton.disabled = !state.liveConfigured;
-    liveButton.title = state.liveConfigured
-      ? "Use the configured live model"
-      : "Add AGENT_API_KEY and AGENT_MODEL to .env";
+    setLiveAvailability(
+      Boolean(status.live_configured),
+      "Add AGENT_API_KEY and AGENT_MODEL to .env",
+    );
     const systemStatus = document.querySelector("#system-status");
     systemStatus.classList.add("ready");
     systemStatus.innerHTML = "<i></i> local · ready";
   } catch (error) {
     if (request !== statusRequest) return;
+    setLiveAvailability(false, "Server status unavailable. Run a demo task to retry.");
     const indicator = document.querySelector("#system-status");
     indicator.classList.remove("ready");
     indicator.textContent = "offline";

@@ -314,8 +314,8 @@ def test_saved_history_available_while_status_pending(page, demo_server):
     expect(page.locator("#reply-text")).to_have_text(turn["reply"])
 
 
-def test_live_configuration_loss_resets_mode(page, demo_server):
-    configured = True
+@pytest.mark.parametrize("status_error", [False, True], ids=["unconfigured", "http-503"])
+def test_live_configuration_loss_resets_mode(page, demo_server, status_error):
     modes = []
 
     def run(route):
@@ -323,21 +323,35 @@ def test_live_configuration_loss_resets_mode(page, demo_server):
         modes.append(mode)
         route.fulfill(json={"mode": mode, "trace": [], "reply": "OK", "turn_id": len(modes)})
 
-    page.route("**/api/status", lambda route: route.fulfill(json={"live_configured": configured}))
+    page.route("**/api/status", lambda route: route.fulfill(json={"live_configured": True}))
     page.route("**/api/run", run)
     page.goto(f"http://127.0.0.1:{demo_server.server_port}")
     live = page.locator('[data-mode="live"]')
     demo = page.locator('[data-mode="demo"]')
     button = page.locator("#run-button")
     page.locator("#task-input").fill("Calculate 6 * 7")
+    status = page.locator("#system-status")
+    expect(status).to_have_text("local · ready")
     live.click()
-    configured = False
+    if status_error:
+        page.route("**/api/status", lambda route: route.fulfill(status=503), times=1)
+    else:
+        page.route(
+            "**/api/status", lambda route: route.fulfill(json={"live_configured": False}), times=1
+        )
     button.click()
+    if status_error:
+        expect(status).to_have_text("offline")
+        expect(live).to_have_attribute(
+            "title", "Server status unavailable. Run a demo task to retry."
+        )
+    expect(page.locator("#reply-text")).to_have_text("OK")
+    expect(page.locator("#download-trace")).to_be_enabled()
     expect(live).to_be_disabled()
     expect(page.locator(".mode-button.selected")).to_have_attribute("data-mode", "demo")
     expect(page.locator("#mode-note")).to_have_text("Fixed demo rules · no API key")
-    configured = True
     button.click()
+    expect(status).to_have_text("local · ready")
     expect(live).to_be_enabled()
     assert modes == ["live", "demo"]
     expect(demo).to_have_attribute("aria-pressed", "true")
