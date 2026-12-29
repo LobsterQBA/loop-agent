@@ -322,7 +322,7 @@ let statusRequest = 0;
 async function refreshStatus() {
   const request = ++statusRequest;
   try {
-    const response = await fetch("/api/status");
+    const response = await fetch("/api/status", { signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error("Status unavailable");
     const status = await response.json();
     if (request !== statusRequest) return;
