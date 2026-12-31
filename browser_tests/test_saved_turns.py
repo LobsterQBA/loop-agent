@@ -314,7 +314,7 @@ def test_saved_history_available_while_status_pending(page, demo_server):
     expect(page.locator("#reply-text")).to_have_text(turn["reply"])
 
 
-@pytest.mark.parametrize("status_result", ["unconfigured", "http-503", "timeout"])
+@pytest.mark.parametrize("status_result", ["unconfigured", "string-false", "http-503", "timeout"])
 def test_live_configuration_loss_resets_mode(page, demo_server, status_result):
     modes = []
 
@@ -339,11 +339,14 @@ def test_live_configuration_loss_resets_mode(page, demo_server, status_result):
     elif status_result == "http-503":
         page.route("**/api/status", lambda route: route.fulfill(status=503), times=1)
     else:
+        configured = "false" if status_result == "string-false" else False
         page.route(
-            "**/api/status", lambda route: route.fulfill(json={"live_configured": False}), times=1
+            "**/api/status",
+            lambda route: route.fulfill(json={"live_configured": configured}),
+            times=1,
         )
     button.click()
-    if status_result != "unconfigured":
+    if status_result in {"http-503", "timeout"}:
         expect(status).to_have_text("offline", timeout=7500)
         expect(live).to_have_attribute(
             "title", "Server status unavailable. Run a demo task to retry."

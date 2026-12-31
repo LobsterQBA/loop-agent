@@ -327,7 +327,7 @@ async function refreshStatus() {
     const status = await response.json();
     if (request !== statusRequest) return;
     setLiveAvailability(
-      Boolean(status.live_configured),
+      status.live_configured === true,
       "Add AGENT_API_KEY and AGENT_MODEL to .env",
     );
     const systemStatus = document.querySelector("#system-status");
