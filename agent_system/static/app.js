@@ -352,12 +352,12 @@ async function boot() {
   if (state.recorded) {
     runButton.disabled = true;
     try {
-      const response = await fetch("./examples.json");
-      if (!response.ok)
-        throw new Error(
-          "Could not load the recorded examples. Reload to retry.",
-        );
+      const response = await fetch("./examples.json", { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error("Recording unavailable");
       const recording = await response.json();
+      if (!Array.isArray(recording?.examples) || recording.examples.length === 0) {
+        throw new Error("No recorded examples");
+      }
       state.examples = recording.examples;
       input.value = state.examples[0].message;
       input.readOnly = true;
@@ -373,8 +373,9 @@ async function boot() {
         .querySelector("[data-example]")
         .setAttribute("aria-pressed", "true");
       form.requestSubmit();
-    } catch (error) {
-      replyText.textContent = error.message;
+    } catch {
+      document.querySelector("#system-status").textContent = "recording unavailable";
+      replyText.textContent = "Could not load the recorded examples. Reload this page to retry.";
     }
     return;
   }
